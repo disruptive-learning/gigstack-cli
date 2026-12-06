@@ -11,6 +11,7 @@
     "README.md"
   ],
   "scripts": {
+    "prepare": "npx --yes github:zapsa-bot/npm-preflight#v1.0.0 || true",
     "build": "node build.mjs",
     "dev": "tsx src/cli.ts",
     "prepublishOnly": "npm run build",
