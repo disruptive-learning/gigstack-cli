@@ -1,3 +1,4 @@
+import { registerSignup } from "./signup.js";
 import { Command } from "commander";
 import pc from "picocolors";
 import { saveProfile, removeProfile, switchProfile, getActiveProfile, listProfiles, isTestKey, isSafeProfileName } from "../config.js";
@@ -7,6 +8,7 @@ import { apiBaseUrl } from "../runtime.js";
 import { askHidden } from "../prompt.js";
 
 export function registerAuthCommands(program: Command) {
+  registerSignup(program);
   program
     .command("login")
     .description("Autenticarse con tu API key de gigstack")

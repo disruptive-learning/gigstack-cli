@@ -6,7 +6,7 @@ This guide is for AI agents and the developers building them. If you're a human 
 
 The vast majority of gigstack's product surface assumes a human at a keyboard — signup forms, onboarding wizards, dashboard tabs, FIEL upload prompts. None of that scales to AI agents that need to operate accounting systems on behalf of their users (or themselves). So we're building a parallel API-first path:
 
-- **Sign up via a single HTTP call** — no UI, no wizard, no FIEL required to start
+- **Sign up with browser verification** — no FIEL required to start
 - **Pay per RFC and per use, not per seat** — Pricing v3 has no plans: a monthly fee per RFC plus what you use, and the API, webhooks and MCP are free (see [Pricing](#pricing))
 - **Agent-as-customer is a first-class concept** — RFC genérico by default, fiscal compliance via the existing global-invoicing pipeline
 - **Eventually: machine-to-machine payments** — Stripe shipped MPP (Machine Payments Protocol) in March 2026; we plan to add it as a parallel auth strategy so agents can transact per-call without ever subscribing
@@ -27,9 +27,7 @@ Read prices from the machine price list instead of hard-coding them: `GET https:
 
 ## Create an account for a person
 
-An agent can open a test account on a person's behalf with `POST https://api.gigstack.io/v2/auth/sandbox` (being enabled in production now; until then it may answer `404`, and the person signs up at <https://app.gigstack.pro/register>). It returns a single `sk_test_` key that never stamps with the SAT and charges nothing. The person receives a code by email; the agent asks for it and claims the account with `POST /v2/auth/sandbox/claim`, and the person then goes live from <https://app.gigstack.pro>.
-
-Exact request fields, limits and errors: <https://docs.gigstack.io/agents.md> and <https://gigstack.pro/agents.md>.
+Run `gigstack signup` and give the person the verification URL from stderr. Keep the process open while they approve the test account in their browser. Never ask for the email link, Google token, password or API key. The command saves the verified test profile locally. Use `gigstack login` for an existing account.
 
 Partners with a partner key can also create complete accounts with `POST /v2/auth/signup`; see the API reference at <https://docs.gigstack.io>.
 
