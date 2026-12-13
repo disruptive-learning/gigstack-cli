@@ -43,6 +43,14 @@ gigstack doctor
 gigstack status
 ```
 
+## Create a test account
+
+Run `gigstack signup` and open the link printed in the terminal. Approve the request with Google or open the email link in the same browser. Leave the command running while you verify. It waits up to ten minutes and stores the test key in a new active profile named `sandbox`. Use `--profile <name>` for another name. Existing profiles are never replaced.
+
+The verification link goes to stderr. With `--json`, stdout contains only the final result. The CLI never prints the key or sends your current credentials to signup. An existing `GIGSTACK_API_KEY` still takes precedence for subsequent commands. For an existing account use `gigstack login`.
+
+The production API uses `https://mcp.gigstack.io`. For a nonproduction API set `GIGSTACK_SANDBOX_ORIGIN` to its matching HTTPS verification host.
+
 ## Authentication
 
 The CLI resolves credentials in this order:
