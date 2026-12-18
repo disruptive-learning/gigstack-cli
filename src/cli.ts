@@ -27,6 +27,7 @@ import { registerAutomationCommands } from "./commands/automation.js";
 import { registerUserCommands } from "./commands/users.js";
 import { registerTeamCommands } from "./commands/teams.js";
 import { registerReceiptCommands } from "./commands/receipts.js";
+import { registerPayrollCommands } from "./commands/payroll.js";
 import { registerDoctorCommand } from "./commands/doctor.js";
 import { registerPayCommand } from "./commands/pay.js";
 import { registerStatusCommand } from "./commands/status.js";
@@ -92,6 +93,7 @@ registerDocumentCommands(program);
 registerSelfCommands(program);
 registerAccountInvitationCommands(program);
 registerReceiptCommands(program);
+registerPayrollCommands(program);
 registerCompletionsCommand(program);
 registerExportCommand(program);
 registerExplainCommand(program);
@@ -117,6 +119,7 @@ ${pc.bold("Ejemplos:")}
   ${pc.dim("$")} gigstack invoices sat activate           Contratar Descarga Masiva SAT
   ${pc.dim("$")} gigstack payments list                   Listar pagos
   ${pc.dim("$")} gigstack services list                   Listar servicios
+  ${pc.dim("$")} gigstack payroll calculate --file r.json  Calcular recibo de nómina
   ${pc.dim("$")} gigstack export invoices --from 2026-01  Exportar facturas a CSV
   ${pc.dim("$")} gigstack export payments --format json   Exportar pagos a JSON
   ${pc.dim("$")} gigstack explain <id>                    Explicar cualquier recurso
