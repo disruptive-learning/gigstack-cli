@@ -141,7 +141,7 @@ export function registerPayrollCommands(program: Command) {
         const v = data.validation ?? {};
         if (v.valid === true) success("Pre-validación SAT: válido");
         else {
-          error("Pre-validación SAT: con errores (no se podría timbrar)");
+          warn("Pre-validación SAT: con errores; así no se puede timbrar");
           for (const f of Array.isArray(v.findings) ? v.findings : []) console.error(pc.dim(`  ${sanitizeTerminal(findingLine(f))}`));
         }
         console.log(pc.dim("  Detalle completo (líneas y trazas): agrega --json"));
