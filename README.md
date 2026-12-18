@@ -300,6 +300,23 @@ gigstack receipts stamp <id>           # Stamp a receipt (generate invoice)
 gigstack receipts cancel <id>          # Cancel a receipt
 ```
 
+### Payroll (CFDI de nómina)
+
+Payroll receipts (CFDI de nómina 1.2) over `/v2/payroll`. The API key's mode decides what happens: a **test** key stamps in the PAC's test environment (no fiscal validity); a **live** key stamps and cancels real, fiscally binding CFDIs. Receipt bodies are JSON (`--file`, `--stdin` or `--data`) in the shape of the [payroll API guide](https://docs.gigstack.io); use fictitious workers while testing.
+
+```bash
+gigstack payroll calculate --file recibo.json        # Engine result + SAT pre-flight; nothing stored
+gigstack payroll stamp --file recibo.json \
+  --idempotency-key nomina-2026-11-q1-E001 --yes     # Stamp (replaying the same body never stamps twice)
+gigstack payroll list --period-start 2026-11-01 --period-end 2026-11-15
+gigstack payroll get <id>                            # One receipt with its lines
+gigstack payroll files <id> --type xml --output recibo.xml   # xml, pdf or acuse; never overwrites, mode 600
+gigstack payroll cancel <id> --motive 02 --yes       # 01 (with --substitution-uuid), 02 or 03
+gigstack payroll replace <id> --file corregido.json --yes    # Stamp the correction (TipoRelacion 04), cancel the original with 01
+```
+
+`stamp`, `cancel` and `replace` ask for confirmation in a terminal and need `--yes` otherwise. Run `calculate` until `validation.valid` is `true` before stamping. Errors print the API code and a next step; a `payroll_validation_failed` lists each SAT finding (`rule`, `path`, `message`), and with `--json` the error keeps `code`, `status` and `details` intact. To correct a stamped receipt use `replace`, not a second `stamp` (`409 payroll_receipt_exists`). After `replace`, check `replaced_receipt.cfdi_status`: if the original could not be cancelled, repeat the command or run `payroll cancel <original> --motive 01 --yes`.
+
 ### Webhooks
 
 ```bash
