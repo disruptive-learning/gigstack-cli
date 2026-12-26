@@ -315,6 +315,32 @@ gigstack payroll cancel <id> --motive 02 --yes       # 01 (with --substitution-u
 gigstack payroll replace <id> --file corregido.json --yes    # Stamp the correction (TipoRelacion 04), cancel the original with 01
 ```
 
+**Incidents.** `calculate`, `stamp` and `replace` take flags that fill `incidents` in the body, so one base receipt file can be reused across periods. Anything the flags don't cover (`overtime.weeks`, `overtime.first_week_earlier`) goes in the JSON body or in `--incidents <json|@file>`, which is merged into the body's `incidents`. A flag that contradicts a value already in the JSON is refused; nothing is sent. Dates are `YYYY-MM-DD` and must be real calendar days; lists are comma-separated.
+
+| Flag | Body field |
+|---|---|
+| `--faltas <n\|dates>` | `incidents.faltas` (a count or dates) |
+| `--faltas-run-before-period <n>` | `incidents.faltas_run_before_period` (whole days, 0–366) |
+| `--imss-absences-earlier-in-month <n>` | `incidents.imss_absences_earlier_in_month` |
+| `--absence-baja-filed` | `incidents.absence_baja_filed: true` (IMSS baja for 8+ consecutive faltas) |
+| `--absence-baja-effective-date <date>` | `incidents.absence_baja_effective_date` (late baja; requires `--absence-baja-filed` or `absence_baja_filed: true` in the JSON) |
+| `--vacation-days <n\|dates>`, `--vacation-prima-days <n>`, `--vacation-label <text>` | `incidents.vacation.{days,prima_days,label}` (`days` required) |
+| `--prima-vacacional-exempt-used-ytd <n>` | `incidents.prima_vacacional_exempt_used_ytd` |
+| `--commission <amount[:concept]>`, `--bonus <amount[:concept]>` (repeatable) | `incidents.variable_pay[]` (`commission` → 028, `bonus` → 038) |
+| `--asimilado-amount <n>` | `incidents.asimilado_amount` |
+| `--incapacidad <type:days\|dates[:folio]>` (repeatable) | `incidents.incapacidades[]` (`type` 01–04, optional `imss_folio`) |
+| `--overtime <date:hours>` (repeatable), `--overtime-hours-per-day <n>` | `incidents.overtime.{days,hours_per_day}` |
+| `--sundays-worked <dates>`, `--prima-dominical-pct <n>` | `incidents.prima_dominical.{sundays,pct}` |
+| `--rest-days-worked <dates>` | `incidents.rest_days_worked` |
+| `--holidays-worked <dates>` | `incidents.holidays_worked` |
+
+```bash
+gigstack payroll calculate --file recibo.json --faltas 2026-11-03,2026-11-04 --commission "1500:Comisión noviembre"
+gigstack payroll calculate --file recibo.json --faltas 10 --absence-baja-filed --absence-baja-effective-date 2026-11-08
+gigstack payroll calculate --file recibo.json --incapacidad 02:2026-11-10,2026-11-11 --overtime 2026-11-02:3
+gigstack payroll calculate --file recibo.json --incidents @incidencias.json
+```
+
 `stamp`, `cancel` and `replace` ask for confirmation in a terminal and need `--yes` otherwise. Run `calculate` until `validation.valid` is `true` before stamping. Errors print the API code and a next step; a `payroll_validation_failed` lists each SAT finding (`rule`, `path`, `message`), and with `--json` the error keeps `code`, `status` and `details` intact. To correct a stamped receipt use `replace`, not a second `stamp` (`409 payroll_receipt_exists`). After `replace`, check `replaced_receipt.cfdi_status`: if the original could not be cancelled, repeat the command or run `payroll cancel <original> --motive 01 --yes`.
 
 ### Webhooks
