@@ -310,3 +310,195 @@ test("payroll calculate shows failed SAT pre-flight findings in human mode", asy
   assert.match(result.stdout, /no se puede timbrar/);
   assert.match(result.stderr, /NOM8 payroll\.receptor\.rfc/);
 });
+
+// ---- Incident flags (calculate, stamp, replace) ----
+
+const calc = (f, args, input = receiptInput, opts) => f.run(["payroll", "calculate", "--stdin", ...args], input, opts);
+const okCalc = () => [200, { success: true, data: { validation: { valid: true, findings: [] } } }];
+
+test("payroll calculate maps the absence flags to incidents, including absence_baja_effective_date", async (t) => {
+  const f = await fixture(t, okCalc);
+  const result = await calc(f, [
+    "--faltas", "2026-11-03,2026-11-04,2026-11-05,2026-11-06,2026-11-07,2026-11-08,2026-11-09,2026-11-10",
+    "--faltas-run-before-period", "2",
+    "--imss-absences-earlier-in-month", "1",
+    "--absence-baja-filed",
+    "--absence-baja-effective-date", "2026-11-08",
+  ]);
+  assert.equal(result.code, 0, result.stderr);
+  const body = f.requests[0].body;
+  assert.deepEqual(body.incidents, {
+    faltas: ["2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09", "2026-11-10"],
+    faltas_run_before_period: 2,
+    imss_absences_earlier_in_month: 1,
+    absence_baja_filed: true,
+    absence_baja_effective_date: "2026-11-08",
+  });
+  // The rest of the body is untouched.
+  assert.deepEqual(body.employee, receiptInput.employee);
+  assert.deepEqual(body.period, receiptInput.period);
+});
+
+test("payroll calculate maps vacation, variable pay, incapacidades, overtime and worked days", async (t) => {
+  const f = await fixture(t, okCalc);
+  const result = await calc(f, [
+    "--faltas", "2",
+    "--vacation-days", "3", "--vacation-prima-days", "3", "--vacation-label", "Vacaciones noviembre",
+    "--prima-vacacional-exempt-used-ytd", "100",
+    "--commission", "1500.50:Comisión: ventas noviembre",
+    "--bonus", "800",
+    "--incapacidad", "02:2026-11-10,2026-11-11:ABC-123",
+    "--incapacidad", "01:2",
+    "--overtime", "2026-11-02:3", "--overtime", "2026-11-03:2", "--overtime-hours-per-day", "8",
+    "--sundays-worked", "2026-11-08", "--prima-dominical-pct", "30",
+    "--rest-days-worked", "2026-11-15",
+    "--holidays-worked", "2026-11-16",
+  ]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(f.requests[0].body.incidents, {
+    faltas: 2,
+    vacation: { days: 3, prima_days: 3, label: "Vacaciones noviembre" },
+    prima_vacacional_exempt_used_ytd: 100,
+    variable_pay: [
+      { kind: "commission", amount: 1500.5, concept: "Comisión: ventas noviembre" },
+      { kind: "bonus", amount: 800 },
+    ],
+    incapacidades: [
+      { type: "02", days: ["2026-11-10", "2026-11-11"], imss_folio: "ABC-123" },
+      { type: "01", days: 2 },
+    ],
+    overtime: { days: [{ date: "2026-11-02", hours: 3 }, { date: "2026-11-03", hours: 2 }], hours_per_day: 8 },
+    prima_dominical: { sundays: ["2026-11-08"], pct: 30 },
+    rest_days_worked: ["2026-11-15"],
+    holidays_worked: ["2026-11-16"],
+  });
+});
+
+test("payroll calculate maps --asimilado-amount", async (t) => {
+  const f = await fixture(t, okCalc);
+  const input = { ...receiptInput, employee: { ...receiptInput.employee, regime: "09" } };
+  const result = await calc(f, ["--asimilado-amount", "10000"], input);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(f.requests[0].body.incidents, { asimilado_amount: 10000 });
+});
+
+test("payroll calculate merges --incidents (inline and @file) with the body's incidents", async (t) => {
+  const f = await fixture(t, okCalc);
+  const input = { ...receiptInput, incidents: { faltas: 1 } };
+  const inline = await calc(f, ["--incidents", '{"overtime":{"weeks":[{"days":4,"hours":12}]}}', "--absence-baja-filed"], input);
+  assert.equal(inline.code, 0, inline.stderr);
+  assert.deepEqual(f.requests[0].body.incidents, { faltas: 1, overtime: { weeks: [{ days: 4, hours: 12 }] }, absence_baja_filed: true });
+
+  const dir = mkdtempSync(join(tmpdir(), "payroll-"));
+  const path = join(dir, "incidencias.json");
+  writeFileSync(path, JSON.stringify({ absence_baja_filed: true, absence_baja_effective_date: "2026-11-08" }));
+  const fromFile = await calc(f, ["--incidents", `@${path}`, "--faltas", "1"], input);
+  assert.equal(fromFile.code, 0, fromFile.stderr);
+  assert.deepEqual(f.requests[1].body.incidents, { faltas: 1, absence_baja_filed: true, absence_baja_effective_date: "2026-11-08" });
+});
+
+test("payroll calculate accepts the effective date when the body already files the baja", async (t) => {
+  const f = await fixture(t, okCalc);
+  const input = { ...receiptInput, incidents: { faltas: 10, absence_baja_filed: true } };
+  const result = await calc(f, ["--absence-baja-effective-date", "2026-11-08"], input);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(f.requests[0].body.incidents, { faltas: 10, absence_baja_filed: true, absence_baja_effective_date: "2026-11-08" });
+});
+
+test("payroll calculate without incident flags sends the body exactly as read", async (t) => {
+  const f = await fixture(t, okCalc);
+  const input = { ...receiptInput, incidents: { absence_baja_filed: true, absence_baja_effective_date: "2026-11-08", faltas: 10 } };
+  const result = await calc(f, [], input);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(f.requests[0].body, input);
+});
+
+test("payroll incident flags are validated before calling the API", async (t) => {
+  const f = await fixture(t, okCalc);
+  const cases = [
+    [["--absence-baja-effective-date", "2026-11-08"], /requiere --absence-baja-filed/],
+    [["--absence-baja-filed", "--absence-baja-effective-date", "2026-11-31"], /fecha YYYY-MM-DD válida/],
+    [["--absence-baja-filed", "--absence-baja-effective-date", "08/11/2026"], /fecha YYYY-MM-DD válida/],
+    [["--faltas", "2026-02-30"], /no es una fecha/],
+    [["--faltas", "-1"], /no es una fecha/],
+    [["--faltas-run-before-period", "1.5"], /entero/],
+    [["--faltas-run-before-period", "367"], /máximo 366/],
+    [["--vacation-prima-days", "3"], /requieren --vacation-days/],
+    [["--commission", "0"], /al menos 0.01/],
+    [["--bonus", "abc"], /número/],
+    [["--incapacidad", "05:2"], /01, 02, 03 o 04/],
+    [["--incapacidad", "02"], /tipo:días/],
+    [["--incapacidad", "02:2:folio con espacios"], /folio IMSS/],
+    [["--overtime", "2026-11-02"], /fecha:horas/],
+    [["--overtime", "2026-11-02:1.5"], /entero/],
+    [["--overtime-hours-per-day", "9"], /máximo 8/],
+    [["--prima-dominical-pct", "30"], /requiere --sundays-worked/],
+    [["--sundays-worked", "2026-11-08", "--prima-dominical-pct", "10"], /al menos 25/],
+    [["--incidents", "[1]"], /objeto JSON/],
+    [["--incidents", "{nope"], /JSON inválido/],
+    [["--incidents", "@/nonexistent/incidencias.json"], /no se pudo leer/],
+    [["--incidents", '{"absence_baja_effective_date":"2026-11-08"}'], /requiere --absence-baja-filed/],
+  ];
+  for (const [args, message] of cases) {
+    const result = await calc(f, args);
+    assert.notEqual(result.code, 0, `${args.join(" ")} should fail`);
+    assert.match(JSON.parse(result.stdout).error.message, message, args.join(" "));
+  }
+  // A filed:false body with an effective-date flag is refused too.
+  const contradicted = await calc(f, ["--absence-baja-effective-date", "2026-11-08"], { ...receiptInput, incidents: { absence_baja_filed: false } });
+  assert.notEqual(contradicted.code, 0);
+  assert.equal(f.requests.length, 0);
+});
+
+test("payroll incident flags refuse to contradict the JSON body", async (t) => {
+  const f = await fixture(t, okCalc);
+  const input = { ...receiptInput, incidents: { faltas: 1, vacation: { days: 2 } } };
+  const faltas = await calc(f, ["--faltas", "2"], input);
+  assert.notEqual(faltas.code, 0);
+  assert.match(JSON.parse(faltas.stdout).error.message, /incidents\.faltas ya viene en el JSON/);
+  const vacation = await calc(f, ["--vacation-days", "3"], input);
+  assert.notEqual(vacation.code, 0);
+  assert.match(JSON.parse(vacation.stdout).error.message, /incidents\.vacation\.days/);
+  const viaIncidents = await calc(f, ["--incidents", '{"faltas":5}'], input);
+  assert.notEqual(viaIncidents.code, 0);
+  assert.equal(f.requests.length, 0);
+  // The same value is not a contradiction.
+  const same = await calc(f, ["--faltas", "1", "--vacation-prima-days", "2"], input);
+  assert.equal(same.code, 0, same.stderr);
+  assert.deepEqual(f.requests[0].body.incidents, { faltas: 1, vacation: { days: 2, prima_days: 2 } });
+});
+
+test("payroll stamp and replace send the incident flags with the idempotency key", async (t) => {
+  const f = await fixture(t, () => [201, { success: true, data: receipt() }]);
+  const stamp = await f.run(["payroll", "stamp", "--stdin", "--faltas", "1", "--commission", "500", "--idempotency-key", "nomina-2026-11-q1-E001", "--yes"], receiptInput);
+  assert.equal(stamp.code, 0, stamp.stderr);
+  assert.equal(new URL(f.requests[0].url, "http://x").pathname, "/v2/payroll/receipts");
+  assert.deepEqual(f.requests[0].body.incidents, { faltas: 1, variable_pay: [{ kind: "commission", amount: 500 }] });
+  assert.equal(f.requests[0].body.idempotency_key, "nomina-2026-11-q1-E001");
+
+  const replace = await f.run(["payroll", "replace", "prn_test1", "--stdin", "--absence-baja-filed", "--absence-baja-effective-date", "2026-11-08", "--yes"], receiptInput);
+  assert.equal(replace.code, 0, replace.stderr);
+  assert.equal(new URL(f.requests[1].url, "http://x").pathname, "/v2/payroll/receipts/prn_test1/replace");
+  assert.deepEqual(f.requests[1].body.incidents, { absence_baja_filed: true, absence_baja_effective_date: "2026-11-08" });
+
+  // An invalid flag on stamp is refused before the confirmation and the API call.
+  const bad = await f.run(["payroll", "stamp", "--stdin", "--absence-baja-effective-date", "2026-11-08", "--yes"], receiptInput);
+  assert.notEqual(bad.code, 0);
+  assert.equal(f.requests.length, 2);
+});
+
+test("completions offer the payroll incident flags and match the command's options", async (t) => {
+  const f = await fixture(t, okCalc);
+  const help = await f.run(["payroll", "stamp", "--help"], undefined, { json: false });
+  const helpFlags = new Set([...help.stdout.matchAll(/(--[a-z][a-z-]+)/g)].map((m) => m[1]).filter((fl) => fl !== "--help"));
+  for (const shell of ["bash", "zsh", "fish"]) {
+    const out = await f.run(["completions", shell], undefined, { json: false });
+    assert.equal(out.code, 0, out.stderr);
+    assert.match(out.stdout, /absence-baja-effective-date/, shell);
+  }
+  const bash = (await f.run(["completions", "bash"], undefined, { json: false })).stdout;
+  const line = bash.split("\n").find((l) => l.includes('"payroll stamp")'));
+  const completed = new Set(line.match(/--[a-z][a-z-]+/g));
+  for (const flag of helpFlags) assert.ok(completed.has(flag), `completion is missing ${flag}`);
+  for (const flag of completed) assert.ok(helpFlags.has(flag), `completion offers unknown ${flag}`);
+});

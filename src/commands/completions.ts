@@ -22,11 +22,34 @@ const COMMANDS: Record<string, string[]> = {
   completions: ["bash", "zsh", "fish"],
 };
 
+const BODY_FLAGS = ["--data", "--file", "--stdin", "--team"];
+/** Payroll incident flags (src/payroll-incidents.ts): they fill `incidents` in the receipt body. */
+const PAYROLL_INCIDENT_FLAGS = [
+  "--incidents", "--faltas", "--faltas-run-before-period", "--imss-absences-earlier-in-month",
+  "--absence-baja-filed", "--absence-baja-effective-date", "--vacation-days", "--vacation-prima-days",
+  "--vacation-label", "--prima-vacacional-exempt-used-ytd", "--commission", "--bonus", "--asimilado-amount",
+  "--incapacidad", "--overtime", "--overtime-hours-per-day", "--sundays-worked", "--prima-dominical-pct",
+  "--rest-days-worked", "--holidays-worked",
+];
+
+/** Long flags per "command subcommand", completed after `--`. */
+const FLAGS: Record<string, string[]> = {
+  "payroll calculate": [...BODY_FLAGS, ...PAYROLL_INCIDENT_FLAGS],
+  "payroll stamp": [...BODY_FLAGS, ...PAYROLL_INCIDENT_FLAGS, "--idempotency-key", "--yes"],
+  "payroll replace": [...BODY_FLAGS, ...PAYROLL_INCIDENT_FLAGS, "--idempotency-key", "--yes"],
+  "payroll list": ["--period-start", "--period-end", "--limit", "--next", "--team"],
+  "payroll files": ["--type", "--output", "--team"],
+  "payroll cancel": ["--motive", "--substitution-uuid", "--yes", "--team"],
+};
+
 function bashScript(): string {
   const topLevel = COMMANDS[""].join(" ");
   const cases = Object.entries(COMMANDS)
     .filter(([k]) => k !== "")
     .map(([cmd, subs]) => `      ${cmd}) COMPREPLY=( $(compgen -W "${subs.join(" ")}" -- "$cur") ) ;;`)
+    .join("\n");
+  const flagCases = Object.entries(FLAGS)
+    .map(([cmd, flags]) => `      "${cmd}") COMPREPLY=( $(compgen -W "${flags.join(" ")}" -- "$cur") ) ;;`)
     .join("\n");
 
   return `# gigstack bash completion
@@ -39,6 +62,13 @@ _gigstack_completions() {
 
   if [[ $cword -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "$top_commands" -- "$cur") )
+    return
+  fi
+
+  if [[ $cword -ge 3 && "$cur" == --* ]]; then
+    case "\${words[1]} \${words[2]}" in
+${flagCases}
+    esac
     return
   fi
 
@@ -57,6 +87,9 @@ function zshScript(): string {
     .filter(([k]) => k !== "")
     .map(([cmd, subs]) => `      ${cmd}) compadd -- ${subs.join(" ")} ;;`)
     .join("\n");
+  const flagCases = Object.entries(FLAGS)
+    .map(([cmd, flags]) => `      "${cmd}") compadd -- ${flags.join(" ")} ;;`)
+    .join("\n");
 
   return `# gigstack zsh completion
 # Add to ~/.zshrc: eval "$(gigstack completions zsh)"
@@ -66,6 +99,13 @@ _gigstack_completions() {
 
   if (( CURRENT == 2 )); then
     compadd -- \${top_commands[@]}
+    return
+  fi
+
+  if (( CURRENT >= 4 )) && [[ "\${words[CURRENT]}" == --* ]]; then
+    case "\${words[2]} \${words[3]}" in
+${flagCases}
+    esac
     return
   fi
 
@@ -100,6 +140,15 @@ function fishScript(): string {
     lines.push(`# ${cmd} subcommands`);
     for (const sub of subs) {
       lines.push(`complete -c gigstack -n '__fish_seen_subcommand_from ${cmd}' -a '${sub}'`);
+    }
+    lines.push("");
+  }
+
+  for (const [key, flags] of Object.entries(FLAGS)) {
+    const [cmd, sub] = key.split(" ");
+    lines.push(`# ${key} flags`);
+    for (const flag of flags) {
+      lines.push(`complete -c gigstack -n '__fish_seen_subcommand_from ${cmd}; and __fish_seen_subcommand_from ${sub}' -l '${flag.slice(2)}'`);
     }
     lines.push("");
   }

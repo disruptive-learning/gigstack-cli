@@ -6,6 +6,7 @@ import { credentialMode } from "../credential-mode.js";
 import { readJsonInput, requireConfirmation, segment, withJsonInput } from "../input.js";
 import { error, formatMoney, isJsonMode, printJson, printKeyValue, printListJson, printTable, sanitizeTerminal, spin, success, warn } from "../output.js";
 import { printPaginationHint } from "../list-opts.js";
+import { applyIncidentOptions, withIncidentOptions } from "../payroll-incidents.js";
 
 /**
  * CFDI de nómina 1.2 over /v2/payroll. The API key's mode (test or live) decides
@@ -114,15 +115,15 @@ export function registerPayrollCommands(program: Command) {
     .command("payroll")
     .description("Recibos de nómina (CFDI de nómina 1.2). El modo del API key (test/live) decide si el timbre es real");
 
-  withJsonInput(
+  withIncidentOptions(withJsonInput(
     payroll
       .command("calculate")
       .description("Calcular un recibo (percepciones, deducciones, ISR, IMSS) y la pre-validación SAT; no guarda ni timbra"),
-  )
+  ))
     .option("--team <id>", "Team ID")
     .action(async (opts) => {
       try {
-        const body = await readJsonInput(opts);
+        const body = applyIncidentOptions(await readJsonInput(opts), opts);
         const res = await spin("Calculando nómina…", () => api("POST", "/payroll/receipts/calculate", { body, team: opts.team }));
         const data = res.data ?? {};
         if (isJsonMode()) return printJson(data);
@@ -148,17 +149,17 @@ export function registerPayrollCommands(program: Command) {
       } catch (e) { payrollError(e); }
     });
 
-  withJsonInput(
+  withIncidentOptions(withJsonInput(
     payroll
       .command("stamp")
       .description("Calcular, validar y timbrar un recibo de nómina (irreversible con un API key live)"),
-  )
+  ))
     .option("--idempotency-key <key>", "Clave de idempotencia (se envía como idempotency_key)")
     .option("-y, --yes", "Confirmar el timbrado (requerido en modo no interactivo)")
     .option("--team <id>", "Team ID")
     .action(async (opts) => {
       try {
-        const body = withIdempotencyKey(await readJsonInput(opts), opts.idempotencyKey);
+        const body = withIdempotencyKey(applyIncidentOptions(await readJsonInput(opts), opts), opts.idempotencyKey);
         await requireConfirmation(opts.yes, `¿Timbrar este recibo de nómina en modo ${modeLabel()}? Un CFDI live es irreversible y se cobra como documento.`);
         const res = await spin("Timbrando recibo de nómina…", () => api("POST", "/payroll/receipts", { body, team: opts.team, sideEffect: true }));
         const r = res.data ?? {};
@@ -283,17 +284,17 @@ export function registerPayrollCommands(program: Command) {
       } catch (e) { payrollError(e); }
     });
 
-  withJsonInput(
+  withIncidentOptions(withJsonInput(
     payroll
       .command("replace <id>")
       .description("Corregir un recibo: timbra el recibo corregido (TipoRelacion 04) y cancela el original con motivo 01"),
-  )
+  ))
     .option("--idempotency-key <key>", "Clave de idempotencia (se envía como idempotency_key)")
     .option("-y, --yes", "Confirmar la sustitución (requerido en modo no interactivo)")
     .option("--team <id>", "Team ID")
     .action(async (id, opts) => {
       try {
-        const body = withIdempotencyKey(await readJsonInput(opts), opts.idempotencyKey);
+        const body = withIdempotencyKey(applyIncidentOptions(await readJsonInput(opts), opts), opts.idempotencyKey);
         await requireConfirmation(opts.yes, `¿Timbrar el recibo corregido y cancelar ${id} con motivo 01 en modo ${modeLabel()}? Ambas acciones son irreversibles.`);
         const res = await spin("Sustituyendo recibo de nómina…", () => api("POST", `${receiptPath(id)}/replace`, { body, team: opts.team, sideEffect: true }));
         const r = res.data ?? {};
@@ -316,6 +317,9 @@ export function registerPayrollCommands(program: Command) {
     `
 ${pc.bold("Ejemplos:")}
   ${pc.dim("$")} gigstack payroll calculate --file recibo.json
+  ${pc.dim("$")} gigstack payroll calculate --file recibo.json --faltas 2026-11-03,2026-11-04 --commission "1500:Comisión noviembre"
+  ${pc.dim("$")} gigstack payroll calculate --file recibo.json --faltas 10 --absence-baja-filed --absence-baja-effective-date 2026-11-08
+  ${pc.dim("$")} gigstack payroll calculate --file recibo.json --incapacidad 02:2026-11-10,2026-11-11 --incidents @incidencias.json
   ${pc.dim("$")} gigstack payroll stamp --file recibo.json --idempotency-key nomina-2026-11-q1-E001 --yes
   ${pc.dim("$")} gigstack payroll list --period-start 2026-11-01 --period-end 2026-11-15
   ${pc.dim("$")} gigstack payroll get prn_123
@@ -323,6 +327,9 @@ ${pc.bold("Ejemplos:")}
   ${pc.dim("$")} gigstack payroll cancel prn_123 --motive 02 --yes
   ${pc.dim("$")} gigstack payroll replace prn_123 --file recibo-corregido.json --yes
 
+${pc.bold("Incidencias:")} calculate, stamp y replace aceptan flags que llenan incidents en el cuerpo
+  (--faltas, --vacation-days, --incapacidad, --commission, --bonus, --overtime, --absence-baja-*, …) y
+  --incidents <json|@archivo> para el resto (p. ej. overtime.weeks). Un flag que contradice el JSON se rechaza.
 ${pc.bold("Modo:")} un API key de test timbra en el ambiente de pruebas del PAC; uno live emite CFDI reales.
 ${pc.bold("Docs:")} https://docs.gigstack.io
 `,
