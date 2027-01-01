@@ -96,7 +96,7 @@ const KNOWLEDGE: Record<string, ContextTopic> = {
     actions: {
       "invoices list": "List invoices. Supports --limit, --next (cursor pagination), --from/--to (date filter), --sort, --order-by, --status, --client, --series.",
       "invoices create": "Stamp a new income invoice (CFDI 4.0). Interactive or via flags. Supports --send-email and --emails.",
-      "invoices cancel <uuid>": "Cancel an invoice with the SAT. Requires --motive (01=replacement, 02=no commercial activity, 03=wrong operation, 04=related to global invoice).",
+      "invoices cancel <uuid>": "Cancel an invoice with the SAT. Requires --motive (01=issued with errors and replaced by another invoice, 02=issued with errors and not replaced, 03=the operation did not take place, 04=included in a global invoice). With 01, pass the new invoice UUID in --replacement.",
       "invoices download <uuid>": "Download PDF and XML files to disk.",
       "invoices files <uuid>": "Get PDF/XML download URLs.",
       "invoices search <query>": "Search invoices by client name, RFC, or UUID.",

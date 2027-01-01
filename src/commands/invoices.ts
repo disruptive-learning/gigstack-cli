@@ -291,14 +291,18 @@ export function registerInvoiceCommands(program: Command) {
     .command("cancel <uuid>")
     .description("Cancelar una factura")
     .requiredOption("--motive <code>", "Motivo de cancelación (01, 02, 03, 04)")
-    .option("--replacement <uuid>", "UUID de factura de reemplazo (para motivo 01)")
+    .option("--replacement <uuid>", "UUID de la factura que sustituye a la cancelada (solo motivo 01)")
     .option("--team <id>", "Team ID")
     .option("-y, --yes", "Confirmar la cancelación (requerido en modo no interactivo)")
     .action(async (uuid, opts) => {
       try {
+        if (opts.replacement !== undefined && opts.motive !== "01") throw new Error("--replacement solo aplica con motivo 01");
+        const body: Record<string, string> = { motive: opts.motive };
+        // The API reads `substitution_uuid`; any other name is ignored without an error.
+        if (opts.replacement !== undefined) body.substitution_uuid = opts.replacement;
         await requireConfirmation(opts.yes, `¿Cancelar la factura ${uuid} (motivo ${opts.motive}) en el equipo/modo seleccionado? Esta acción es irreversible.`);
         await spin("Cancelando factura…", () => api("DELETE", `/invoices/${segment(uuid)}`, {
-          body: { motive: opts.motive, replacement: opts.replacement },
+          body,
           team: opts.team,
         }));
         success(`Factura ${uuid} cancelada`);
