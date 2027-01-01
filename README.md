@@ -228,6 +228,7 @@ gigstack invoices list                 # List income invoices
 gigstack invoices get <uuid>           # View details
 gigstack invoices create               # Create (interactive or flags)
 gigstack invoices cancel <uuid> --motive 02  # Cancel with SAT
+gigstack invoices cancel <uuid> --motive 01 --replacement <new-uuid>  # Cancel an invoice replaced by another
 gigstack invoices search "ACME"        # Search by client name, RFC, or UUID
 gigstack invoices files <uuid>         # Get PDF/XML download URLs
 gigstack invoices download <uuid>      # Download PDF/XML to disk
