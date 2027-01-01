@@ -21,7 +21,7 @@ Pricing v3 (Mexico, MXN before IVA). There are no plans and no seats:
 - **No documents are included: every CFDI is charged from the first** (ingreso, egreso, complemento de pago, traslado and retención), per RFC per month: $2.10 (1–50), $1.80 (51–200), $1.30 (201–1,000), $0.55 (1,001–5,000) and $0.40 (over 5,000); automatic income invoices and payment complements pay 50%; automatic egresos, traslados and retenciones pay full price.
 - Pago cobrado $0.03, recibo $0.25, XML descargado del SAT $0.20. Cancellations are free.
 - **API, webhooks and MCP are included at no cost.** Add-ons (autofactura, portal de clientes, factura global, eventos recurrentes, descarga masiva, soporte prioritario) and Connect are priced per month on the price list.
-- **Free test mode** with unlimited test invoices until the account goes live (card, own CSD and signed manifest). The RFC fee starts at go-live; 11 welcome credits (1 crédito = 1 MXN) are valid for 30 days.
+- **Free test mode** until the account goes live (card, own CSD and signed manifest). Test invoices are free and have no tax validity. Stamping with SAT's test CSD has a daily limit: past it the API answers `429 test_stamp_limit`. The RFC fee starts at go-live; 11 welcome credits (1 crédito = 1 MXN) are valid for 30 days.
 
 Read prices from the machine price list instead of hard-coding them: `GET https://api.gigstack.io/v2/pricing` (no key, read only). Human page: <https://gigstack.pro/precios>.
 
